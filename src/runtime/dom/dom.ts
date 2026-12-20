@@ -32,7 +32,9 @@ interface UiStatesInterface {
 
 interface UiAnimationInterface {
     animate(node: Node, frames: MotionFrame[], opts: UiMotionOptions): Animation
-    play(node: Node, motion: string | Animation): void
+    play(node: Node, motion: string | Animation, options?: AnimationPlayOptions): void
+    stagger(nodes: Node[], motion: string | Animation, delay: number, options?: AnimationPlayOptions): void
+    linear(anims: Animation[]): void
 }
 
 export class DOMInterface extends Module {
@@ -212,8 +214,21 @@ export class DOMInterface extends Module {
             return this.#be(node, () => this.IMC.emit('anim', this.rune.motion, [node, frames, opts]), 'uiAnimation') as Animation
         },
 
-        play: (node, key) => {
-            this.rune.motion.play(node, key)
+        play: (node, key, opts = {action: 'forward', commit: true}) => {
+            return this.#be(node, () => this.IMC.emit('play', this.rune.motion, [node, key, opts]), 'uiAnimation') as Animation
+        },
+
+        stagger: (nodes, key, del, opts) => {
+            nodes.forEach((n, i) => {
+                this.GlobalMotion.play(n, key, {delay: del * (i + 1), ...opts})
+            })
+        },
+
+        linear(anims) {
+            for (let i = 0; i < anims.length; i++) {
+                anims[i]?.addEventListener('finish', () => anims[i++]?.play())
+            }
+            anims[0]?.play()
         },
     }
 
