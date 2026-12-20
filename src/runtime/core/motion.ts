@@ -13,12 +13,6 @@ interface AnimatableCSSProperties {
     color?: `#${string}`
     backgroundColor?: `#${string}`
 }
-
-interface playOptions {
-    action: 'forward' | 'reverse'
-    commit: boolean
-}
-
 interface AnimationEventInterface {
     readonly record: WeakMap<Animation, Record<keyof AnimationEventMap, Handler>>
     set(key: Animation, ev: keyof AnimationEventMap, fn: Handler<any>): void
@@ -86,14 +80,14 @@ export class UiMotionEngine extends Module {
         return a
     }
 
-    play(node: Node, motion: Animation | string, options: playOptions = {action: 'forward', commit: true}) {
+    play(node: Node, motion: Animation | string, options: AnimationPlayOptions) {
         const m = node.$.motion, a = typeof motion === 'string' ? m.defs.get(motion) : motion
         if (a) {
             const frs = a.frames
             if (m.current) {
                 m.current.pause()
             }
-            options.action === 'forward' ? a.play() : a.reverse(), m.current = a, m.state = 'running';
+            options.action === 'forward' ? run(a.play) : run(a.reverse), m.current = a, m.state = 'running';
             let fn = () => {
                 if (m.current === a) {
                     m.current = null, m.state = 'null'
@@ -102,6 +96,9 @@ export class UiMotionEngine extends Module {
                 ps(node, a)
             }
             ei.record.has(a) ? ei.record.get(a)?.finish() : (a.addEventListener('finish', fn), ei.set(a, 'finish', fn))
+        }
+        function run(fn: Handler) {
+            options.delay ? setTimeout(fn, options.delay) : fn()
         }
     }
 }
@@ -142,5 +139,11 @@ declare global {
         frames: MotionFrame[]
         node: HTMLElement
         persit: boolean
+    }
+    interface AnimationPlayOptions {
+        action?: 'forward' | 'reverse'
+        commit?: boolean
+        delay?: number
+        type?: keyof AnimationPlayType
     }
 }
