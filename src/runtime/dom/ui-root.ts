@@ -160,16 +160,16 @@ function nm(o: HTMLElement): NodeMetaData {
                 if (a) this.defs.set(key, a)
                 return a
             },
-            play(m, u = undefined) {
+            play(m, o) {
                 const b = c.belongsTo
                 if (!b) {
-                    this.pending.p.set(m, u)
+                    this.pending.p.set(m, o)
                     return;
                 }
-                b.GlobalMotion.play(u ? u : c.node, m)
+                b.GlobalMotion.play(c.node, m, o)
             },
-            reverseThenPlay(key, target = undefined) {
-                const a = this[O]?.get(key), b: MotionFrame[] = [], r = `${key}:rev`, n = target ? target.$.motion : this
+            reverseThenPlay(key, o) {
+                const a = this[O]?.get(key), b: MotionFrame[] = [], r = `${key}:rev`
                 if (a) {
                     if (!this[O]?.has(r)) {
                         for (let i = a.length - 1; i <= a.length -1; i--) {
@@ -179,12 +179,25 @@ function nm(o: HTMLElement): NodeMetaData {
                         this.define(r, b)
                     }
                     if (!this.defs.has(r)) {
-                        const k = n.animate(r)
-                        if (k) n.play(k)
+                        const k = this.animate(r)
+                        if (k) this.play(k, o)
                     }
-                    else n.play(r)
+                    else this.play(r, o)
                 }
             },
+            stagger(nodes, key, delay) {
+                const b = c.belongsTo, ns = typeof nodes === 'string' ? Array.from((c.node as Element).querySelectorAll(nodes)) : nodes
+                if (!b) return;
+                b.GlobalMotion.stagger(ns, key, delay)
+            },
+            linear(anims) {
+                const r: Animation[] = [], b = c.belongsTo
+                anims.forEach(a => {
+                    const o = typeof a === 'string' ? this.defs.get(a) : a
+                    if (o) r.push(o)
+                })
+                b ? b.GlobalMotion.linear(r) : r.forEach(a => this.pending.p.set(a, {type: 'linear'}))
+            }
         },
         cacheapi: {
             get onChangeData() {
