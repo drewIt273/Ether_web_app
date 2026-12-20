@@ -74,22 +74,26 @@ declare global {
     interface UiNodeDependency {
         dependsOn(sourceNode: Node, fn: (changeData: any) => any): void
     }
-    interface UiNodeAnimation {
+    interface UiNodeAnimation extends AnimationPlayType {
         state: 'running' | 'pending' | 'paused' | 'null'
         current: Animation | null
         defs: Map<string, Animation>
         pending: {
             a: Map<string, UiMotionOptions>
-            p: Map<Animation | string, Node | undefined>
+            p: Map<Animation | string, AnimationPlayOptions | undefined>
         }
         buffer: Partial<Record<keyof CSSStyleProperties, string>>
         define<K extends string>(key: K, frames: MotionFrame[]): (o: UiMotionOptions) => Animation | undefined
         undef(key: string): void
         onanime(ev: keyof GlobalEvents, key: string, opts?: {target: Node | null, options: UiMotionOptions}): void
         animate(key: string, opts?: UiMotionOptions): Animation | undefined
-        play(motion: string | Animation, upon?: Node): void
-        reverseThenPlay(key: string, target?: Node): void
+        play(motion: string | Animation, options?: AnimationPlayOptions): void
         [x: symbol]: Map<string, MotionFrame[]>
+    }
+    interface AnimationPlayType {
+        reverseThenPlay(key: string, options?: AnimationPlayOptions): void
+        stagger(nodes: Node[] | string, key: string | Animation, delay: number): void
+        linear(anims: (string | Animation)[]): void
     }
     type DOMMsgTarget = Node | string | `:${string}`
     type NodeMetaTag = 'uicell' | 'uiblock' | 'uicomp' | 'node'
