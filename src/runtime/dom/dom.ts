@@ -71,7 +71,12 @@ export class DOMInterface extends Module {
                             })
                         }
                         n.$.motion.pending.a.forEach((v, k) => n.$.motion.animate(k, v))
-                        n.$.motion.pending.p.forEach((v, k) => n.$.motion.play(k, v))
+                        let a: Animation[] = []
+                        n.$.motion.pending.p.forEach((v, k) => {
+                            if (v?.type === 'linear') a.push(k as Animation)
+                            else n.$.motion.play(k, v)
+                        })
+                        if (a.length) this.GlobalMotion.linear(a)
                         n.childNodes.forEach(a => call(a))
                     }
                     call(added),
