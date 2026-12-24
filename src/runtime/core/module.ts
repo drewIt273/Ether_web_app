@@ -87,6 +87,7 @@ interface StatesModuleData {
 
 interface MotionModuleData {
     'anim': [Node, MotionFrame[] | null, UiMotionOptions]
+    'play': [Node, string | Animation, AnimationPlayOptions]
 }
 
 type ModulesMappedData = EventsModuleData & StatesModuleData & MotionModuleData
