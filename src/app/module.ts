@@ -10,25 +10,33 @@ declare global {
         type: TypeOfModule
         readonly nodes: UiComponent[]
         readonly imports: string[]
-        readonly storagekey: StorageKeyReference[]
         readonly name: keyof UiModulesInterfaceMap
         onImport: Handler | null
         /**Returns true if root node is still mounted. */
         readonly mounted: boolean
         /**Unmounts all the UiComponents for this UiModule. */
         unMount(): void
+        channel: UiModuleCommunicationChannel
     }
     interface UiModulesInterfaceMap {
-        "sidebar": UiModule & mainSidebarModule
-        "issues": UiConstructiveModule & issuesConstructiveModule
-        "projects": UiConstructiveModule & projectsConstructiveModule
-        "mainLayoutConstructive": UiModule & mainLayoutConstructiveModule
+        "sidebar": UiModule
+        "issues": UiConstructiveModule
+        "projects": UiConstructiveModule
+        "mainLayoutConstructive": UiModule
     }
     interface UiConstructiveModule extends UiModule {
-        fbui: Node | null
         sui?: HTMLDivElement
         opensui?: () => void
     }
+}
+
+interface UiModuleCommunicationChannel {
+    mappedData: Map<any, Handler<any>[]>
+    receivedData: any
+    emittedData: any
+    emit(receiver: keyof UiModulesInterfaceMap, data: any, ...args: any[]): void
+    map(data: any, ...hs: Handler[]): void
+    unmap(data: any, fn?: Handler | null): void
 }
 
 const NodeModuleMap = new WeakMap<Node, UiModule>()
@@ -37,10 +45,6 @@ const NodeModuleMap = new WeakMap<Node, UiModule>()
 const modules: UiModulesInterfaceMap = {}
 
 const Imports = {
-    sidebar: () => import('./sidebar/index'),
-    issues: () => import('./issues/index'),
-    projects: () => import('./projects/index'),
-    mainLayoutConstructive: () => import('./main/index')
 }
 
 class UiComponent {
@@ -54,7 +58,6 @@ class UiComponent {
         return this.n
     }
 
-    readonly name: string = ''
     readonly module: UiModule | null = null
 
     deps: string[] = []
@@ -77,10 +80,7 @@ class UiComponent {
         return this.node.$.mounted
     }
 
-    o: {
-        mount: Handler | undefined
-        unmount: Handler | undefined
-    } = {mount: () => {}, unmount: () => {}}
+    o: {mount: Handler | undefined, unmount: Handler | undefined} = {mount: undefined, unmount: undefined}
 
     // @ts-expect-error
     private n: HTMLElement
@@ -88,9 +88,8 @@ class UiComponent {
 }
 
 interface ModuleDefinitionObject {
-    root: HTMLElement | UiComponent | null
+    root: HTMLElement
     type?: TypeOfModule
-    storeRef?: StorageKeyReference[]
     imports?: string[]
     nodes?: UiComponent[]
     onMount?: Handler
@@ -99,20 +98,14 @@ interface ModuleDefinitionObject {
 }
 
 interface UiComponentDefinitionObject {
-    name: string
-    node: HTMLElement
-    module?: keyof UiModulesInterfaceMap | null
+    root: HTMLElement
+    module?: keyof UiModulesInterfaceMap
     deps?: string[]
     onmount?: Handler
     unmount?: Handler
 }
 
-interface ModuleStateManager {
-    stateOf(s: string): string
-    [x: string]: any
-}
-
-type TypeOfModule = 'default' | 'constructed'
+type TypeOfModule = 'default' | 'constructed' | 'static'
 
 class UiModule {
 
@@ -148,29 +141,41 @@ class UiModule {
         this.nodes.forEach(n => n.unmount())
     }
 
-    readonly storagekey: StorageKeyReference[] = []
     readonly imports: string[] = []
 
     onImport: ((u: UiComponent) => any) | null = null
+
+    channel: UiModuleCommunicationChannel = {
+        mappedData: new Map(),
+        receivedData: null, emittedData: null,
+        emit: (r, d, ...args) => {
+            ui.channel.resolve(this.name, r, d, ...args)
+        },
+        map: (d, ...hs) => {
+            ui.channel.subscribe(this.name, d, ...hs)
+        },
+        unmap: (d, fn) => {
+            ui.channel.unsubscribe(this.name, d, fn)
+        }
+    }
 }
 
 class UiConstructor {
 
     static define<K extends keyof UiModulesInterfaceMap>(name: K, props: ModuleDefinitionObject): UiModulesInterfaceMap[K] { // @ts-expect-error
-        const u = props.root instanceof UiComponent ? props.root : props.root instanceof HTMLElement ? this.expose({node: props.root as HTMLElement, name: `${name}:root`, module: name}) : null, o: UiModulesInterfaceMap[K] = new UiModule(name, u)
+        const u = this.expose({root: props.root, name: `${name}:root`, module: name}), o: UiModulesInterfaceMap[K] = new UiModule(name, u)
         o.onImport = props.onImport ?? null
-        if (o.root && o.root.o) o.root.o = {mount: props.onMount, unmount: props.onUnmount} // @ts-expect-error
-        o.storagekey = props.storeRef ?? []
+        o.root.o = {mount: props.onMount, unmount: props.onUnmount}
         o.type = props.type ?? 'default'
         this.modules[name] = o, o.imports.push(...props.imports ?? [])
         return o
     }
 
     static expose(props: UiComponentDefinitionObject) {
-        const o = new UiComponent(() => props.node) // @ts-expect-error
-        o.name = props.name
+        const o = new UiComponent(() => props.root);
+        o.o.mount = props.onmount, o.o.unmount = props.unmount // @ts-expect-error
+        if (props.module) o.module = this.modules[props.module]
         o.deps = props.deps ?? []
-        o.o = {mount: props.onmount, unmount: props.unmount}
         return o
     }
 
@@ -180,7 +185,6 @@ class UiConstructor {
             return a.uicomp ? a.uicomp : a.sheet ? a.sheet : undefined
         }
         else {
-            // @ts-expect-error
             if (this.modules[key as keyof UiModulesInterfaceMap]) return this.modules[key as keyof UiModulesInterfaceMap]
             else {
                 // @ts-expect-error
@@ -188,7 +192,7 @@ class UiConstructor {
                 a.module.onImport?.call(a.module, a.module.root), a.module.imports.forEach(async i => {
                     const o = await this.require(`${key}:${i}`);
                     o instanceof stylesheet ? o.mount() : null
-                }) // @ts-expect-error
+                })
                 return a.module
             }
         }
@@ -199,8 +203,7 @@ class UiConstructor {
     static defineProperty<K extends keyof UiModulesInterfaceMap>(key: K | UiModule, property: string, obj: any): returnedCall {
         const u = key instanceof UiModule ? key : this.modules[key]
         if (u) {
-            if (u[property as keyof UiModule] === undefined) { // @ts-expect-error
-                const s = Symbol('S'); u[s] = {}
+            if (u[property as keyof UiModule] === undefined) {
                 Object.defineProperty(u, property, {
                     value: obj,
                     enumerable: false,
@@ -214,25 +217,55 @@ class UiConstructor {
 
     static readonly NodeModuleMap = NodeModuleMap
 
-    static async load(u: UiModule | keyof UiModulesInterfaceMap, callback: Handler = () => {}) {
-        const o = this.modules.mainLayoutConstructive, b = o.constructed(), n = u instanceof UiModule ? u : (this.modules[u] ?? await this.require(u)) as any as UiModule
-        if (n.mounted === !1) {
-            if (b) o.unmount(b)
-            o.mount(n), callback()
+    static async load(u: UiModule | keyof UiModulesInterfaceMap, opts: UiLoadingOptions = {}) {
+        const o = typeof u === 'string' ? this.modules[u] : u
+        if (opts.dom) {
+            if (o.type === 'static') opts.dom.append(o.root.node)
+            else {
+                if (opts.parent) opts.dom.append(typeof opts.parent === 'string' ? getNodeByUIKey(opts.parent) : opts.parent)
+            }
         }
-        storageapi.o.set('session')('constructedModule', n.name)
     }
 
     static async unmount(u: UiModule | keyof UiModulesInterfaceMap, callback: Handler = () => {}) {
         const o = this.modules.mainLayoutConstructive, n = u instanceof UiModule ? u : this.modules[u]
-        if (n && n.type === 'constructed' && o.constructed() === n) o.unmount(n), callback()
     }
 
     static getModule(n: Node) {
         return NodeModuleMap.get(n)
     }
 
+    static channel = {
+        subscribe: (module: keyof UiModulesInterfaceMap, key: any, ...fn: Handler[]) => {
+            const o = this.modules[module], m = o.channel.mappedData
+            if (m.has(key)) m.get(key)?.push(...fn)
+            else m.set(key, fn)
+        },
+        unsubscribe: (module: keyof UiModulesInterfaceMap, key: any, fn: Handler | null = null) => {
+            const o = this.modules[module], m = o.channel.mappedData, v = m.get(key)
+            if (v)
+                if (fn) m.set(key, v.filter(h => h !== fn))
+                else m.delete(key)
+        },
+        resolve: (sender: keyof UiModulesInterfaceMap, receiver: keyof UiModulesInterfaceMap, data: any, ...args: any[]) => {
+            const a = this.modules[sender].channel, b = this.modules[receiver].channel, v = b.mappedData.get(data)
+            if (v) for (const fn of v) fn.apply(receiver, args)
+            a.emittedData = b.receivedData = data
+        }
+    }
+
     static UiModule = UiModule
+}
+
+interface UiLoadingOptions {
+    dom?: DOMInterface
+    parent?: Node | string
+}
+
+interface UiModuleCommunicationInterface {
+    subscribe: (module: keyof UiModulesInterfaceMap, key: any, ...fn: Handler[]) => void
+    unsubscribe: (module: keyof UiModulesInterfaceMap, key: any, fn?: Handler | null) => void
+    resolve: (sender: keyof UiModulesInterfaceMap, receiver: keyof UiModulesInterfaceMap, data: any, ...args: any[]) => void
 }
 
 export const ui: UiConstructor = UiConstructor
@@ -244,10 +277,11 @@ interface UiConstructor {
     defineProperty<K extends keyof UiModulesInterfaceMap>(key: K | UiModule, property: string, value: any): ((prop: string, value: any) => returnedCall)
     define<K extends keyof UiModulesInterfaceMap>(name: K, props: ModuleDefinitionObject): UiModulesInterfaceMap[K]
     expose(props: UiComponentDefinitionObject): UiComponent
-    load(u: UiModule | keyof UiModulesInterfaceMap, callback?: Handler): Promise<void>
+    load(u: UiModule | keyof UiModulesInterfaceMap, opts?: UiLoadingOptions): Promise<void>
     getModule(n: Node): UiModule | undefined
     readonly NodeModuleMap: WeakMap<Node, UiModule>
     readonly modules: UiModulesInterfaceMap
+    channel: UiModuleCommunicationInterface
     UiModule: typeof UiModule
 }
 
