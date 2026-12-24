@@ -17,7 +17,12 @@ Object.defineProperty(window, "edb", {enumerable: false, configurable: false, ge
 (async function() {
     // Requiring default modules and appending their root nodes into the dom.
     const sidebar = await ui.require('sidebar'), main = await ui.require('mainLayoutConstructive')
-    if (dom.ready) dom.append(jsx('main', {uikey: "main", class: 'd-flex w-full', append: [sidebar.root.node, main.root.node]}))
+    if (dom.ready) {
+        dom.append(jsx('main', {uikey: "main", class: 'd-flex w-full'}))
+
+        ui.load('sidebar', {dom: dom, parent: 'main'})
+        ui.load('mainLayoutConstructive', {dom: dom, parent: 'main'})
+    }
 
     // Define the session key of the CacheObject if it is undefined.
     if (!storageapi.o.has('session')) storageapi.o.set('session', {
