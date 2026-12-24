@@ -112,16 +112,6 @@ function ps(n: Node, a: Animation) {
     })
 }
 
-function constructFrames(n: Node, frames: MotionFrame[]) {
-    for (const f of frames) {
-        for (const [k, v] of Object.entries(f)) {
-            if (k === 'height') { // @ts-expect-error
-                if (v === 'fit-content') f[k] = `${getComputedStyle(n as Element).height}px`
-            }
-        }
-    }
-    return frames
-}
 
 declare global {
     interface MotionFrame extends AnimatableCSSProperties, Keyframe {
